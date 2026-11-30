@@ -37,3 +37,6 @@ This project connects advancement analytics with risk intelligence, helping orga
 Amanda Paccha  
 Institutional Strategy, Governance & Decision Support  
 GitHub: https://github.com/amandapacchacommunity
+
+## Visual design
+The dashboard uses a dark "aurora" theme inspired by light-painting photography: violet, magenta, orange and lime ribbons over a deep green-black field. Charts are hand-built SVG (`charts.js`, no dependencies) with hover tooltips, direct labels and table views. Data colors were checked for dark-mode lightness, contrast and color-vision-deficiency separation; risk bands and lanes are always labeled in text, never by color alone.

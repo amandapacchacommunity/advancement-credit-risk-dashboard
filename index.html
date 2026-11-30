@@ -15,8 +15,10 @@
     </nav>
 
     <section class="hero">
+      <div data-aurora></div>
       <div>
-        <h1>Risk Overview</h1>
+        <span class="eyebrow">Advancement Credit Risk · Portfolio Review</span>
+        <h1>Risk <span>Overview</span></h1>
         <p>
           This page supports portfolio review by showing where pledge and retention risk are concentrated,
           what the totals mean, and which records need attention first.
@@ -34,28 +36,30 @@
 
     <section class="two-col">
       <div class="card">
-        <h2>What this page is for</h2>
-        <p class="sub">
-          Use this page for monthly or quarterly portfolio review.
-        </p>
-        <ul class="clean">
-          <li>Identify where open-balance risk is concentrated</li>
-          <li>See how many records fall into each risk band</li>
-          <li>Prioritize follow-up on the highest-risk records</li>
-          <li>Separate exposure totals from revenue totals</li>
-        </ul>
+        <h2>Where risk and exposure meet</h2>
+        <p class="sub">Each dot is a record. Further right = higher modeled risk; higher up = larger open balance (log scale). The top-right zone is the stewardship-first priority.</p>
+        <div id="riskLegend"></div>
+        <div class="chart" id="scatterChart"></div>
       </div>
-
       <div class="card">
-        <h2>How to interpret totals</h2>
-        <ul class="clean">
-          <li><strong>Portfolio records</strong> = coded records, not deduped households</li>
-          <li><strong>Outstanding exposure</strong> = open pledge balance, not booked revenue</li>
-          <li><strong>Average retention</strong> = average percentage, not a summed total</li>
-          <li><strong>High-risk records</strong> = count of records in the high-risk band</li>
-        </ul>
+        <h2>Risk band mix</h2>
+        <p class="sub">Share of records versus share of dollars in each band. A band carrying more dollars than records is where exposure concentrates.</p>
+        <div class="chart" id="mixChart"></div>
+        <div class="small" id="mixNote" style="margin-top:10px"></div>
+        <h2 style="margin-top:26px">Average retention by band</h2>
+        <p class="sub">Retention falls as risk rises, which is why high-risk records go to stewardship before any new ask.</p>
+        <div class="chart" id="retentionChart"></div>
       </div>
     </section>
+
+    <section class="card">
+      <h2>Outstanding exposure by segment</h2>
+      <p class="sub">Open pledge balance per segment, split by risk band. Hover a band to highlight it across segments.</p>
+      <div id="segLegend"></div>
+      <div class="chart" id="segmentChart"></div>
+      <details class="table-view"><summary>View as table</summary><div class="table-wrap"><table id="segmentTable"></table></div></details>
+    </section>
+
 
     <section class="card">
       <h2>Key takeaways</h2>
@@ -92,6 +96,7 @@
       <p class="sub">
         Ranked by highest risk score, then by largest open balance.
       </p>
+      <div class="table-wrap">
       <table>
         <thead>
           <tr>
@@ -99,14 +104,41 @@
             <th>Initials</th>
             <th>Type</th>
             <th>Segment</th>
-            <th>Risk</th>
-            <th>Outstanding</th>
-            <th>Past Due</th>
-            <th>Review Note</th>
+            <th>Band</th>
+            <th>Risk score</th>
+            <th class="num">Outstanding</th>
+            <th>Past due</th>
+            <th>Review note</th>
           </tr>
         </thead>
         <tbody id="watchlistBody"></tbody>
       </table>
+      </div>
+    </section>
+
+    <section class="two-col" style="margin-bottom:18px">
+      <div class="card">
+        <h2>What this page is for</h2>
+        <p class="sub">
+          Use this page for monthly or quarterly portfolio review.
+        </p>
+        <ul class="clean">
+          <li>Identify where open-balance risk is concentrated</li>
+          <li>See how many records fall into each risk band</li>
+          <li>Prioritize follow-up on the highest-risk records</li>
+          <li>Separate exposure totals from revenue totals</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>How to interpret totals</h2>
+        <ul class="clean">
+          <li><strong>Portfolio records</strong> = coded records, not deduped households</li>
+          <li><strong>Outstanding exposure</strong> = open pledge balance, not booked revenue</li>
+          <li><strong>Average retention</strong> = average percentage, not a summed total</li>
+          <li><strong>High-risk records</strong> = count of records in the high-risk band</li>
+        </ul>
+      </div>
     </section>
 
     <section class="three-col">
@@ -162,6 +194,7 @@
   </div>
 
   <script src="data.js"></script>
+  <script src="charts.js"></script>
   <script>
     const totalRecords = donorRiskData.length;
     const totalExposure = donorRiskData.reduce((sum, d) => sum + d.outstanding, 0);
@@ -199,19 +232,134 @@
 
     const watchlist = [...donorRiskData]
       .sort((a, b) => b.riskScore - a.riskScore || b.outstanding - a.outstanding);
+    const maxPastDue = Math.max(...donorRiskData.map(d => d.pastDueDays));
 
-    document.getElementById("watchlistBody").innerHTML = watchlist.map(d => `
+    document.getElementById("watchlistBody").innerHTML = watchlist.map(d => {
+      const tier = riskTier(d.riskScore);
+      return `
       <tr>
-        <td>${d.donorCode}</td>
+        <td class="code">${d.donorCode}</td>
         <td>${d.displayName}</td>
         <td>${d.relationshipType}</td>
         <td>${d.segment}</td>
-        <td><span class="status ${riskTier(d.riskScore).toLowerCase()}">${riskTier(d.riskScore)}</span></td>
-        <td>${currency(d.outstanding)}</td>
-        <td>${d.pastDueDays} days</td>
-        <td>${d.reviewNote}</td>
-      </tr>
-    `).join("");
+        <td><span class="status ${tier.toLowerCase()}">${tier}</span></td>
+        <td>${meterHTML(d.riskScore, 100, TIER_COLOR[tier])}</td>
+        <td class="num">${currency(d.outstanding)}</td>
+        <td>${d.pastDueDays ? `${d.pastDueDays} days` : `<span style="color:var(--faint)">Current</span>`}</td>
+        <td style="color:var(--muted)">${d.reviewNote}</td>
+      </tr>`;
+    }).join("");
+
+    const TIERS = ["Low", "Medium", "High"];
+    const tierLegend = legendHTML(TIERS.map(t => [`${t} risk`, TIER_COLOR[t]]), "dot");
+    document.getElementById("riskLegend").innerHTML = tierLegend;
+    document.getElementById("segLegend").innerHTML = legendHTML(TIERS.map(t => [`${t} risk`, TIER_COLOR[t]]));
+
+    /* ---- Scatter: risk score vs outstanding ---- */
+    (function scatter() {
+      const W = 640, H = 360, L = 56, R = 20, T = 28, B = 40;
+      const x = linear(0, 100, L, W - R);
+      const y = logScale(300, 80000, H - B, T);
+      let g = "";
+      // band zones
+      [["Low", 0, 30], ["Medium", 30, 60], ["High", 60, 100]].forEach(([t, a, b]) => {
+        g += `<rect x="${x(a)}" y="${T}" width="${x(b) - x(a)}" height="${H - B - T}" fill="${TIER_COLOR[t]}" opacity="${t === "High" ? .10 : .05}"/>`;
+        g += `<text x="${x(a) + 8}" y="${T - 10}">${t.toUpperCase()} ${a === 0 ? 0 : a + 1}–${b}</text>`;
+      });
+      [500, 1000, 5000, 10000, 50000].forEach(v => {
+        g += `<line class="gridline" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/>`;
+        g += `<text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${compact(v)}</text>`;
+      });
+      [0, 20, 40, 60, 80, 100].forEach(v => {
+        g += `<text x="${x(v)}" y="${H - B + 18}" text-anchor="middle">${v}</text>`;
+      });
+      g += `<line class="axis" x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}"/>`;
+      g += `<text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle">Modeled risk score</text>`;
+
+      const labelSet = new Set([...donorRiskData].sort((a, b) => b.outstanding - a.outstanding).slice(0, 2).map(d => d.donorCode)
+        .concat([...donorRiskData].sort((a, b) => b.riskScore - a.riskScore).slice(0, 1).map(d => d.donorCode)));
+
+      [...donorRiskData].sort((a, b) => b.outstanding - a.outstanding).forEach(d => {
+        const t = riskTier(d.riskScore), cx = x(d.riskScore), cy = y(d.outstanding);
+        const tip = tipHTML(`${d.donorCode} · ${d.displayName}`, [
+          ["Segment", d.segment], ["Risk score", `${d.riskScore} (${t})`], ["Outstanding", currency(d.outstanding)],
+          ["Past due", `${d.pastDueDays} days`], ["Retention", `${d.retention}%`]], TIER_COLOR[t]);
+        g += `<circle class="mark" data-key="${t}" cx="${cx}" cy="${cy}" r="7" fill="${TIER_COLOR[t]}" stroke="${C.surface}" stroke-width="2"/>`;
+        g += `<circle class="hit" cx="${cx}" cy="${cy}" r="14" data-key="${t}" ${tipAttr(tip)}/>`;
+        if (labelSet.has(d.donorCode)) {
+          const anchor = cx > W - 120 ? "end" : "start";
+          g += `<text class="label" x="${cx + (anchor === "end" ? -12 : 12)}" y="${cy + 4}" text-anchor="${anchor}">${d.donorCode} · ${compact(d.outstanding)}</text>`;
+        }
+      });
+      document.getElementById("scatterChart").innerHTML =
+        `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Scatter of risk score versus outstanding balance">${g}</svg>`;
+    })();
+
+    /* ---- Band mix: share of records vs share of exposure ---- */
+    (function mix() {
+      const W = 420, L = 78, R = 8, bar = 30, rowH = 64, T = 10;
+      const rows = [
+        ["Records", TIERS.map(t => donorRiskData.filter(d => riskTier(d.riskScore) === t).length), v => `${v} record${v === 1 ? "" : "s"}`],
+        ["Exposure", TIERS.map(t => donorRiskData.filter(d => riskTier(d.riskScore) === t).reduce((s, d) => s + d.outstanding, 0)), currency]
+      ];
+      const H = T + rows.length * rowH;
+      let g = "";
+      rows.forEach(([label, vals, fmt], i) => {
+        const total = vals.reduce((a, b) => a + b, 0);
+        const y = T + i * rowH;
+        g += `<text class="label" x="0" y="${y + bar / 2 + 4}">${label}</text>`;
+        let cx = L;
+        vals.forEach((v, j) => {
+          const w = (v / total) * (W - L - R);
+          const pct = Math.round(v / total * 100);
+          const last = j === vals.length - 1;
+          const first = j === 0;
+          const ww = Math.max(w - (last ? 0 : 2), 0);
+          const r = 6;
+          g += `<rect class="mark" data-key="${TIERS[j]}" x="${cx}" y="${y}" width="${ww}" height="${bar}" rx="${first || last ? r : 0}" fill="${TIER_COLOR[TIERS[j]]}"
+            ${tipAttr(tipHTML(`${TIERS[j]} risk · ${label}`, [["Value", fmt(v)], ["Share", pct + "%"]], TIER_COLOR[TIERS[j]]))}/>`;
+          if (first && !last) g += `<rect x="${cx + ww - r}" y="${y}" width="${r}" height="${bar}" fill="${TIER_COLOR[TIERS[j]]}" pointer-events="none"/>`;
+          if (last && !first) g += `<rect x="${cx}" y="${y}" width="${Math.min(r, ww)}" height="${bar}" fill="${TIER_COLOR[TIERS[j]]}" pointer-events="none"/>`;
+          if (ww > 36) g += `<text x="${cx + ww / 2}" y="${y + bar / 2 + 4}" text-anchor="middle" style="fill:#fff;font-weight:700" pointer-events="none">${pct}%</text>`;
+          cx += w;
+        });
+        g += `<text x="${L}" y="${y + bar + 18}">${fmt(total)} total</text>`;
+      });
+      document.getElementById("mixChart").innerHTML =
+        `${tierLegend}<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Share of records and exposure by risk band">${g}</svg>`;
+
+      const hi = donorRiskData.filter(d => riskTier(d.riskScore) === "High");
+      const hiExp = hi.reduce((s, d) => s + d.outstanding, 0);
+      const top = [...hi].sort((a, b) => b.outstanding - a.outstanding)[0];
+      document.getElementById("mixNote").innerHTML =
+        `High-risk records hold <strong style="color:var(--text)">${currency(hiExp)}</strong>; ` +
+        `${top.donorCode} alone is ${Math.round(top.outstanding / hiExp * 100)}% of that.`;
+    })();
+
+    /* ---- Retention by band ---- */
+    hBars(document.getElementById("retentionChart"), TIERS.map(t => {
+      const rs = donorRiskData.filter(d => riskTier(d.riskScore) === t);
+      const v = Math.round(rs.reduce((s, d) => s + d.retention, 0) / rs.length);
+      return { label: `${t} risk`, key: t, value: v, color: TIER_COLOR[t],
+        tip: tipHTML(`${t} risk`, [["Avg retention", v + "%"], ["Records", rs.length]], TIER_COLOR[t]) };
+    }), { max: 100, format: v => v + "%", left: 96, title: "Average retention by risk band" });
+
+    /* ---- Exposure by segment, stacked by band ---- */
+    (function segments() {
+      const segs = [...new Set(donorRiskData.map(d => d.segment))];
+      const rows = segs.map(seg => ({
+        label: seg,
+        parts: TIERS.map(t => ({
+          key: t, color: TIER_COLOR[t],
+          value: donorRiskData.filter(d => d.segment === seg && riskTier(d.riskScore) === t).reduce((s, d) => s + d.outstanding, 0)
+        }))
+      })).sort((a, b) => b.parts.reduce((s, p) => s + p.value, 0) - a.parts.reduce((s, p) => s + p.value, 0));
+      stackedBars(document.getElementById("segmentChart"), rows, { title: "Outstanding exposure by segment and risk band" });
+      document.getElementById("segmentTable").innerHTML =
+        `<thead><tr><th>Segment</th>${TIERS.map(t => `<th class="num">${t}</th>`).join("")}<th class="num">Total</th></tr></thead><tbody>` +
+        rows.map(r => `<tr><td>${r.label}</td>${r.parts.map(p => `<td class="num">${currency(p.value)}</td>`).join("")}<td class="num">${currency(r.parts.reduce((s, p) => s + p.value, 0))}</td></tr>`).join("") +
+        `</tbody>`;
+    })();
   </script>
 </body>
 </html>

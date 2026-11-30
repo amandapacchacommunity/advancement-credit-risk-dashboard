@@ -15,8 +15,10 @@
     </nav>
 
     <section class="hero">
+      <div data-aurora></div>
       <div>
-        <h1>Targeting</h1>
+        <span class="eyebrow">Advancement Credit Risk · Outreach Planning</span>
+        <h1><span>Targeting</span></h1>
         <p>
           This page translates portfolio review into action by showing outreach readiness, recommended ask levels,
           and next-best actions for coded records.
@@ -34,25 +36,21 @@
 
     <section class="two-col">
       <div class="card">
-        <h2>What this page is for</h2>
-        <ul class="clean">
-          <li>Prioritize outreach in the next 30–90 days</li>
-          <li>Separate upgrade, renewal, recovery, and stewardship lanes</li>
-          <li>Estimate planning volume by recommended ask amount</li>
-          <li>Translate analysis into next-step action</li>
-        </ul>
+        <h2>Outreach readiness, ranked</h2>
+        <p class="sub">Targeting score per record, colored by recommended lane. Lines mark the B (60) and A (80) priority thresholds.</p>
+        <div id="typeLegend"></div>
+        <div class="chart" id="rankChart"></div>
       </div>
-
       <div class="card">
-        <h2>How to interpret totals</h2>
-        <ul class="clean">
-          <li><strong>Top targets</strong> = records with highest readiness</li>
-          <li><strong>Recommended ask total</strong> = planning sum only</li>
-          <li><strong>Upgrade / renewal counts</strong> = recommended action lanes</li>
-          <li>These totals do <strong>not</strong> equal booked gifts or closed revenue</li>
-        </ul>
+        <h2>Recommended ask by lane</h2>
+        <p class="sub">Planning totals only, not forecast revenue. Upgrade carries most of the dollars; renewal carries continuity.</p>
+        <div class="chart" id="laneChart"></div>
+        <h2 style="margin-top:26px">Action windows</h2>
+        <p class="sub">Records due for outreach in each window, split by lane.</p>
+        <div class="chart" id="windowChart"></div>
       </div>
     </section>
+
 
     <section class="card">
       <h2>Key takeaways</h2>
@@ -89,6 +87,7 @@
       <p class="sub">
         Ranked by targeting score from highest to lowest.
       </p>
+      <div class="table-wrap">
       <table>
         <thead>
           <tr>
@@ -98,13 +97,37 @@
             <th>Segment</th>
             <th>Target Type</th>
             <th>Priority</th>
-            <th>Ask</th>
+            <th>Score</th>
+            <th class="num">Ask</th>
             <th>Window</th>
             <th>Next Action</th>
           </tr>
         </thead>
         <tbody id="targetTableBody"></tbody>
       </table>
+      </div>
+    </section>
+
+    <section class="two-col" style="margin-bottom:18px">
+      <div class="card">
+        <h2>What this page is for</h2>
+        <ul class="clean">
+          <li>Prioritize outreach in the next 30–90 days</li>
+          <li>Separate upgrade, renewal, recovery, and stewardship lanes</li>
+          <li>Estimate planning volume by recommended ask amount</li>
+          <li>Translate analysis into next-step action</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>How to interpret totals</h2>
+        <ul class="clean">
+          <li><strong>Top targets</strong> = records with highest readiness</li>
+          <li><strong>Recommended ask total</strong> = planning sum only</li>
+          <li><strong>Upgrade / renewal counts</strong> = recommended action lanes</li>
+          <li>These totals do <strong>not</strong> equal booked gifts or closed revenue</li>
+        </ul>
+      </div>
     </section>
 
     <section class="three-col">
@@ -160,6 +183,7 @@
   </div>
 
   <script src="data.js"></script>
+  <script src="charts.js"></script>
   <script>
     const topTargets = targetingData.filter(d => d.targetingScore >= 80).length;
     const upgradeTargets = targetingData.filter(d => d.targetType === "Upgrade").length;
@@ -190,20 +214,44 @@
     `;
 
     const ranked = [...targetingData].sort((a, b) => b.targetingScore - a.targetingScore);
+    const LANES = ["Upgrade", "Renewal", "Stewardship", "Recovery"];
 
     document.getElementById("targetTableBody").innerHTML = ranked.map((d, i) => `
       <tr>
-        <td>${i + 1}</td>
-        <td>${d.donorCode}</td>
+        <td style="color:var(--faint)">${i + 1}</td>
+        <td class="code">${d.donorCode}</td>
         <td>${d.displayName}</td>
         <td>${d.segment}</td>
-        <td>${d.targetType}</td>
+        <td><span class="legend" style="margin:0"><span><i style="background:${TYPE_COLOR[d.targetType]}"></i>${d.targetType}</span></span></td>
         <td><span class="status ${priorityClass(d.targetingScore)}">${priorityBand(d.targetingScore)}</span></td>
-        <td>${currency(d.askAmount)}</td>
+        <td>${meterHTML(d.targetingScore, 100, PRIORITY_COLOR[priorityBand(d.targetingScore)])}</td>
+        <td class="num">${currency(d.askAmount)}</td>
         <td>${d.actionWindow}</td>
-        <td>${d.nextAction}</td>
+        <td style="color:var(--muted)">${d.nextAction}</td>
       </tr>
     `).join("");
+
+    document.getElementById("typeLegend").innerHTML = legendHTML(LANES.map(l => [l, TYPE_COLOR[l]]));
+
+    hBars(document.getElementById("rankChart"), ranked.map(d => ({
+      label: `${d.donorCode} · ${d.displayName}`, key: d.targetType, value: d.targetingScore, color: TYPE_COLOR[d.targetType],
+      tip: tipHTML(`${d.donorCode} · ${d.displayName}`, [["Lane", d.targetType], ["Score", `${d.targetingScore} (${priorityBand(d.targetingScore)})`],
+        ["Ask", currency(d.askAmount)], ["Window", d.actionWindow], ["Next", d.nextAction]], TYPE_COLOR[d.targetType])
+    })), { max: 100, left: 120, right: 40, rowH: 32, bar: 16, refs: [[60, "B ≥ 60"], [80, "A ≥ 80"]], title: "Targeting score by record" });
+
+    const laneRows = LANES.map(l => {
+      const rs = targetingData.filter(d => d.targetType === l);
+      const v = rs.reduce((s, d) => s + d.askAmount, 0);
+      return { label: l, key: l, value: v, color: TYPE_COLOR[l],
+        tip: tipHTML(l, [["Ask total", currency(v)], ["Records", rs.length], ["Avg ask", currency(Math.round(v / rs.length))]], TYPE_COLOR[l]) };
+    }).sort((a, b) => b.value - a.value);
+    hBars(document.getElementById("laneChart"), laneRows, { format: compact, left: 100, right: 70, title: "Recommended ask total by lane" });
+
+    const windows = ["30 days", "60 days", "90 days"];
+    stackedBars(document.getElementById("windowChart"), windows.map(w => ({
+      label: w,
+      parts: LANES.map(l => ({ key: l, color: TYPE_COLOR[l], value: targetingData.filter(d => d.actionWindow === w && d.targetType === l).length }))
+    })), { format: v => `${v}`, valueLabel: "Records", tipFormat: v => `${v}`, left: 100, title: "Records by action window and lane" });
   </script>
 </body>
 </html>
